@@ -72,3 +72,7 @@ The exact known bare-403 notification refusal is emitted as a safe stage-4
 `notification_unconfirmed` diagnostic and a numeric 403. A waiting prompt is
 not evidence that Apple delivered an Allow popup. The contradictory sent hint
 is suppressed after that refusal. Physical delivery remains unverified.
+
+## Apple transport protocol 1
+
+The native host may supply HARBOR_APPLE_PROXY as a per-process authenticated loopback HTTP proxy URL. It must remain in memory. Only Apple HTTPS and the eight pinned anisette hosts use it; local sockets and downloads retain their routes. The anisette WebSocket uses CONNECT followed by the original WSS TLS verification. Eligible requests do not fall back to direct on proxy failure. The optional network-test command checks public endpoints and local device reachability without credentials or provisioning mutations. The native Xray library belongs in the signed host, not this Linux release.

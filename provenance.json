@@ -5,15 +5,17 @@
   "sideInstaller": "2e7bfe9c47a717c26899b45709e5eb62b00d3333",
   "target": "aarch64-unknown-linux-musl",
   "installationProtocol": 2,
-  "sha256": "e4def0aee874a6dd73bc31169cf050e863a6a73e74416b17c67a483152e6eefb",
-  "bytes": 12274592,
+  "sha256": "77d9761fa518fcb3ff622b0d5f4e5dbbc0dfea6c9c6fb536f03f42ffe2bf7762",
+  "bytes": 12602272,
   "builder": "rust:alpine@sha256:8d0e82abfdf9a38071e07cabc5afba4ddbe077631a80e4e742a760c38beadc33",
   "tests": {
-    "rustPassed": 138,
+    "rustPassed": 142,
     "rustIgnored": 1,
     "deviceVerified": false,
     "loginTestDeviceVerified": false,
-    "trustedDeviceNotificationVerified": false
+    "trustedDeviceNotificationVerified": false,
+    "xrayDeviceVerified": false
   },
-  "authenticationTestProtocol": 1
+  "authenticationTestProtocol": 1,
+  "appleTransportProtocol": 1
 }

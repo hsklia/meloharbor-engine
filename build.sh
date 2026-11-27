@@ -14,6 +14,8 @@ elif ! git -C "$SOURCE" apply --reverse --check "$ROOT/patches/managed-installs.
 fi
 cp "$ROOT/Engine/harbor.rs" "$SOURCE/minis/src/harbor.rs"
 cp "$ROOT/Engine/login_test.rs" "$SOURCE/minis/src/login_test.rs"
+cp "$ROOT/Engine/apple_transport.rs" "$SOURCE/SideInstaller/rust-core/vendor/isideload/src/harbor_transport.rs"
+cp "$ROOT/Engine/network_test.rs" "$SOURCE/minis/src/network_test.rs"
 mkdir -p "$ROOT/.build" "$ROOT/releases"
 docker build -t meloharbor-engine-builder "$ROOT"
 docker run --rm --cpus=4 --memory=6g -v "$SOURCE:/source:ro" -v "$ROOT/.build:/output" meloharbor-engine-builder
