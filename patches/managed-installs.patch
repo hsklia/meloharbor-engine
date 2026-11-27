@@ -22,8 +22,22 @@ index b0dfb0d..a9b43b6 100644
  # The same vendored idevice SideInstaller ships (OPACK back-reference fix and
  # logging changes, see ../SideInstaller/rust-core/vendor/idevice/README.md), with the features
  # the pipeline needs:
+diff --git a/minis/examples/screens.rs b/minis/examples/screens.rs
+index 10287f3..34b297a 100644
+--- a/minis/examples/screens.rs
++++ b/minis/examples/screens.rs
+@@ -485,6 +485,9 @@ fn password_and_code() -> bool {
+                     ui::Hint::Warning("Apple: Incorrect verification code.".into()),
+                 );
+             }
++            Some(ui::CodeAnswer::Devices) => {
++                ui::status("requesting the device notification (demo)");
++            }
+             Some(ui::CodeAnswer::More) => {
+                 let ways = [
+                     "Text +1 (•••) •••-••42".to_string(),
 diff --git a/minis/src/account.rs b/minis/src/account.rs
-index 1008d2d..851d878 100644
+index 1008d2d..4fbf265 100644
 --- a/minis/src/account.rs
 +++ b/minis/src/account.rs
 @@ -82,6 +82,8 @@ pub struct Session {
@@ -99,6 +113,31 @@ index 1008d2d..851d878 100644
      params: TwoFactorCallbackParams,
  ) -> impl std::future::Future<Output = std::result::Result<TwoFactorCallbackResponse, Report>> + Send
  {
+@@ -871,7 +881,9 @@ impl Prompt {
+ /// The code in boxes, and a menu of other ways to get it. None when the
+ /// screen can't read keys after all.
+ fn ask_two_factor_live(prompt: &Prompt) -> Option<TwoFactorCallbackResponse> {
++    let notification_unconfirmed = prompt.last_error.as_deref() == Some(isideload::auth::apple_account::DEVICE_CODE_UNCONFIRMED);
+     let sent = match prompt.method {
++        Method::Devices if notification_unconfirmed => Some("waiting for an Apple device notification".to_string()),
+         Method::Devices => Some("sent to your Apple devices".to_string()),
+         Method::Sms => Some(format!("texted to {}", prompt.number(prompt.selected))),
+         Method::Voice => Some(format!(
+@@ -888,11 +900,13 @@ fn ask_two_factor_live(prompt: &Prompt) -> Option<TwoFactorCallbackResponse> {
+                 hints.push(ui::Hint::Warning(warning));
+             }
+             hints.push(ui::Hint::Plain(sent.clone()));
+-            match ui::ask_code_or_more("enter the code Apple sent", "Code", &hints)? {
++            let question = if notification_unconfirmed { "enter a code if one arrived" } else { "enter the code Apple sent" };
++            match ui::ask_code_or_more(question, "Code", &hints)? {
+                 ui::CodeAnswer::Code(code) => {
+                     return Some(TwoFactorCallbackResponse::SubmitCode(code))
+                 }
+                 ui::CodeAnswer::Cancel => return Some(TwoFactorCallbackResponse::Abort),
++                ui::CodeAnswer::Devices => return Some(TwoFactorCallbackResponse::SendToDevices),
+                 ui::CodeAnswer::More => {}
+             }
+         }
 diff --git a/minis/src/main.rs b/minis/src/main.rs
 index f3cbc70..1ac3cb5 100644
 --- a/minis/src/main.rs
@@ -280,8 +319,45 @@ index aa1c6d2..c524260 100644
          Command::All => "install",
          Command::Check => "check",
          Command::Connect => "connect",
+diff --git a/minis/src/ui.rs b/minis/src/ui.rs
+index 96b7dc1..31b0e7f 100644
+--- a/minis/src/ui.rs
++++ b/minis/src/ui.rs
+@@ -692,7 +692,7 @@ pub fn ask_code(question: &str, label: &str, hint: &str, plain: &str) -> Option<
+     let answer = if let Some(page) = web::page() {
+         match page.code(question, label, &[(false, hint)], false) {
+             web::Code::Digits(digits) => Some(digits),
+-            web::Code::More | web::Code::Cancel => None,
++            web::Code::Devices | web::Code::More | web::Code::Cancel => None,
+         }
+     } else if is_live() {
+         let saved = swap_status(question);
+@@ -719,6 +719,7 @@ pub enum Hint {
+ 
+ pub enum CodeAnswer {
+     Code(String),
++    Devices,
+     /// A letter was typed, or Other ways tapped: the user wants another way
+     /// to get the code.
+     More,
+@@ -740,6 +741,7 @@ pub fn ask_code_or_more(question: &str, label: &str, hints: &[Hint]) -> Option<C
+             .collect();
+         Some(match page.code(question, label, &hints, true) {
+             web::Code::Digits(digits) => CodeAnswer::Code(digits),
++            web::Code::Devices => CodeAnswer::Devices,
+             web::Code::More => CodeAnswer::More,
+             web::Code::Cancel => CodeAnswer::Cancel,
+         })
+@@ -759,6 +761,7 @@ pub fn ask_code_or_more(question: &str, label: &str, hints: &[Hint]) -> Option<C
+     };
+     match &answer {
+         Some(CodeAnswer::Code(_)) => record_answer(question, Some("(a code)")),
++        Some(CodeAnswer::Devices) => record_answer(question, Some("request device notification")),
+         Some(CodeAnswer::More) => record_answer(question, Some("other ways")),
+         Some(CodeAnswer::Cancel) => record_answer(question, None),
+         None => {}
 diff --git a/minis/src/web.rs b/minis/src/web.rs
-index 9066841..f4b8b82 100644
+index 9066841..1fed580 100644
 --- a/minis/src/web.rs
 +++ b/minis/src/web.rs
 @@ -58,6 +58,12 @@ const HEARTBEAT: Duration = Duration::from_secs(5);
@@ -297,7 +373,16 @@ index 9066841..f4b8b82 100644
  
  /// Serves the page for this run, from now on; its address.
  pub fn start() -> io::Result<String> {
-@@ -256,6 +262,11 @@ impl Server {
+@@ -192,6 +198,8 @@ struct State {
+ #[derive(Debug, PartialEq, Eq)]
+ pub enum Code {
+     Digits(String),
++    /// Explicitly request the trusted-device notification again.
++    Devices,
+     /// Other ways to get the code.
+     More,
+     Cancel,
+@@ -256,6 +264,11 @@ impl Server {
  
      /// Ask the page, and wait for its answer, however long it takes.
      fn ask(&self, mut question: Value) -> Value {
@@ -309,3 +394,48 @@ index 9066841..f4b8b82 100644
          let shared = &self.shared;
          let mut state = shared.lock();
          state.questions += 1;
+@@ -315,11 +328,14 @@ impl Server {
+             .collect();
+         loop {
+             let answer = self.ask(json!({
+-                "kind": "code", "question": question, "label": label, "hints": hints, "more": more,
++                "kind": "code", "question": question, "label": label, "hints": hints, "more": more, "devices": more,
+             }));
+             if cancelled(&answer) {
+                 return Code::Cancel;
+             }
++            if more && answer["devices"] == json!(true) {
++                return Code::Devices;
++            }
+             if more && answer["more"] == json!(true) {
+                 return Code::More;
+             }
+@@ -1137,6 +1153,7 @@ mod tests {
+         let question = until(&mut reader, "ask");
+         assert_eq!(question["hints"][0]["warning"], true);
+         assert_eq!(question["more"], true);
++        assert_eq!(question["devices"], true);
+         reply(
+             server,
+             question["id"].as_u64().unwrap(),
+@@ -1161,6 +1178,11 @@ mod tests {
+         );
+         assert_eq!(code.join().unwrap(), Code::More);
+ 
++        let code = asked(server, |s| s.code("device notification", "Code", &[], true));
++        let question = until(&mut reader, "ask");
++        reply(server, question["id"].as_u64().unwrap(), json!({"devices": true}));
++        assert_eq!(code.join().unwrap(), Code::Devices);
++
+         // Without other ways on offer, asking for them asks again.
+         let code = asked(server, |s| {
+             s.code("rootshell is offering its file", "Code", &[], false)
+@@ -1169,7 +1191,7 @@ mod tests {
+         reply(
+             server,
+             question["id"].as_u64().unwrap(),
+-            json!({"more": true}),
++            json!({"more": true, "devices": true}),
+         );
+         let again = until(&mut reader, "ask");
+         reply(

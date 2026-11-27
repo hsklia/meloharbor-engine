@@ -4,7 +4,7 @@
 use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 use isideload::{
     anisette::{remote_v3::RemoteV3AnisetteProvider, AnisetteProvider},
-    auth::apple_account::AppleAccount,
+    auth::apple_account::{AppleAccount, TwoFactorCallbackParams, DEVICE_CODE_UNCONFIRMED, PHONE_CODE_REFUSED},
     dev::{developer_session::DeveloperSession, teams::TeamsApi},
     util::fs_storage::FsStorage,
 };
@@ -29,12 +29,24 @@ fn safe_error(raw: &str) -> (&'static str, Option<i32>) {
         else if lower.contains("password") || lower.contains("-20101") || lower.contains("-22406") { "identity" }
         else if lower.contains("cancel") || lower.contains("abort") { "cancelled" }
         else { "service" };
-    let code = ["developer error ", "http status client error (", "http status server error (", "error code: "]
+    let code = ["developer error ", "http status client error (", "http status server error (", "http status ", "error code: "]
         .iter().find_map(|prefix| lower.split_once(prefix).and_then(|(_, rest)| {
             let number: String = rest.chars().take_while(|c| c.is_ascii_digit() || *c == '-').collect();
             number.parse::<i32>().ok().filter(|n| (-100_000..=100_000).contains(n))
         }));
     (category, code)
+}
+
+fn challenge_notice(params: &TwoFactorCallbackParams) -> (&'static str, Option<i32>) {
+    match params.last_error.as_deref() {
+        Some(DEVICE_CODE_UNCONFIRMED) => ("notification_unconfirmed", Some(403)),
+        Some(PHONE_CODE_REFUSED) => ("phone_refused", Some(403)),
+        _ => ("none", None),
+    }
+}
+
+fn login_failure_stage(callback_seen: bool, raw: &str) -> usize {
+    if callback_seen || raw.to_lowercase().contains("2fa") { 4 } else { 3 }
 }
 
 fn failed(stage: usize, raw: String) -> Fail {
@@ -72,9 +84,13 @@ pub async fn run(args: &Args) -> Result<()> {
     let used_second_factor = AtomicBool::new(false);
     account.login(&password, |params| {
         used_second_factor.store(true, Ordering::Relaxed);
-        event(4, "started", "none", None);
+        let (notice, code) = challenge_notice(&params);
+        event(4, "started", notice, code);
         account::two_factor(params)
-    }).await.map_err(|e| failed(if used_second_factor.load(Ordering::Relaxed) { 4 } else { 3 }, report_text(&e)))?;
+    }).await.map_err(|e| {
+        let raw = report_text(&e);
+        failed(login_failure_stage(used_second_factor.load(Ordering::Relaxed), &raw), raw)
+    })?;
     drop(password);
     if used_second_factor.load(Ordering::Relaxed) { event(4, "passed", "none", None); }
     event(3, "passed", "none", None);
@@ -103,5 +119,18 @@ mod tests {
         assert_eq!(safe_error("Developer error 2160: secret@example.com"), ("service", Some(2160)));
         assert_eq!(safe_error("code 123456 password user@example.com"), ("identity", None));
         assert_eq!(safe_error("error sending request: TLS certificate"), ("tls", None));
+        assert_eq!(safe_error("Trusted device 2FA request failed with http status 503: private body"), ("service", Some(503)));
+    }
+    #[test]
+    fn notification_refusal_is_distinct_from_waiting_or_delivery() {
+        let mut params = TwoFactorCallbackParams { unknown:false, voice:false, sms:false,
+            numbers:Vec::new(), selected_number_id:None, last_error:Some(DEVICE_CODE_UNCONFIRMED.into()) };
+        assert_eq!(challenge_notice(&params), ("notification_unconfirmed", Some(403)));
+        params.last_error = None;
+        assert_eq!(challenge_notice(&params), ("none", None));
+        params.last_error = Some("arbitrary private response".into());
+        assert_eq!(challenge_notice(&params), ("none", None));
+        assert_eq!(login_failure_stage(false, "Failed to complete trusted device 2FA"), 4);
+        assert_eq!(login_failure_stage(false, "Initial login failed"), 3);
     }
 }

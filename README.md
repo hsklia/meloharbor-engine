@@ -60,3 +60,15 @@ not emitted by this command. A host must require stage 6 success, the finish
 event and exit code zero before confirming success. Compare the same account,
 engine and server on both networks. A network-dependent failure alone does not
 identify which party blocks or refuses the requests.
+
+## Trusted-device notification request
+
+A 2FA code prompt advertises `devices: true` only when it accepts a manual
+`{"id": PROMPT_ID, "devices": true}` answer. This becomes the authentication
+library's `SendToDevices` response inside the existing login; the library then
+requests the trusted-device notification. No automatic resend is introduced.
+
+The exact known bare-403 notification refusal is emitted as a safe stage-4
+`notification_unconfirmed` diagnostic and a numeric 403. A waiting prompt is
+not evidence that Apple delivered an Allow popup. The contradictory sent hint
+is suppressed after that refusal. Physical delivery remains unverified.
