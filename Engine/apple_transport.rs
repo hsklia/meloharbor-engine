@@ -35,6 +35,20 @@ fn parse_proxy(value: &str) -> Result<LocalProxy, Report> {
     Ok(LocalProxy { endpoint: url, user, password, port })
 }
 
+/// Fixed status only: prove the guest can reach the extension's listener,
+/// without exposing its credentials or contacting an external destination.
+pub async fn listener_status() -> &'static str {
+    match local_proxy() {
+        Ok(Some(proxy)) => match tokio::time::timeout(std::time::Duration::from_secs(3),
+            TcpStream::connect(("127.0.0.1", proxy.port))).await {
+            Ok(Ok(stream)) => { drop(stream); "proxy_ready" }
+            _ => "proxy_unavailable",
+        },
+        Ok(None) => "proxy_missing",
+        Err(_) => "proxy_invalid",
+    }
+}
+
 pub fn client_builder() -> Result<ClientBuilder, Report> {
     Ok(builder_with_proxy(local_proxy()?))
 }
