@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "upstream": "FrizzleM/siboot",
+  "commit": "117cb3b993d07b63b64fd9fd6652ee36f1d85219",
+  "sideInstaller": "2e7bfe9c47a717c26899b45709e5eb62b00d3333",
+  "target": "aarch64-unknown-linux-musl",
+  "installationProtocol": 2,
+  "sha256": "00661ca1879b9984364acb1edc06111c481b9a8798bcf766a4b3810637109df2",
+  "bytes": 12209056,
+  "builder": "rust:alpine@sha256:8d0e82abfdf9a38071e07cabc5afba4ddbe077631a80e4e742a760c38beadc33",
+  "tests": {
+    "rustPassed": 135,
+    "rustIgnored": 1,
+    "deviceVerified": false
+  }
+}
