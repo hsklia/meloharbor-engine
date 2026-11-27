@@ -44,3 +44,19 @@ intended distribution is managed by the project owner.
 Native-device pairing, installation and repeated seven-day refresh still require
 physical-device testing. A compiled release is not a claim of App Store approval
 or guaranteed background execution; iOS controls background scheduling.
+
+## Controlled authentication test
+
+Run `siboot login-test --web --plain` to perform exactly one fresh login using
+`https://new.ani.sidestore.io`, without device discovery, a local VPN, an IPA,
+signing or installation. Developer sessions are neither reused nor saved; only
+a separate local anisette identity is retained between network comparisons.
+The last operation is read-only `listTeams`; no team is selected. Password and
+2FA entry use the existing local capability-protected web session.
+
+Structured `auth_test` events carry stage 1-6, `started`/`passed`/`failed`, a fixed
+category and optional numeric protocol error. Raw library errors and logs are
+not emitted by this command. A host must require stage 6 success, the finish
+event and exit code zero before confirming success. Compare the same account,
+engine and server on both networks. A network-dependent failure alone does not
+identify which party blocks or refuses the requests.

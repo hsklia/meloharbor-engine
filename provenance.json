@@ -5,12 +5,14 @@
   "sideInstaller": "2e7bfe9c47a717c26899b45709e5eb62b00d3333",
   "target": "aarch64-unknown-linux-musl",
   "installationProtocol": 2,
-  "sha256": "00661ca1879b9984364acb1edc06111c481b9a8798bcf766a4b3810637109df2",
+  "sha256": "0009b69828a4ea2adb7c3dee39f4c9c1c4ba8a129614a729f3b541d1f9a2e8cf",
   "bytes": 12209056,
   "builder": "rust:alpine@sha256:8d0e82abfdf9a38071e07cabc5afba4ddbe077631a80e4e742a760c38beadc33",
   "tests": {
-    "rustPassed": 135,
+    "rustPassed": 137,
     "rustIgnored": 1,
-    "deviceVerified": false
-  }
+    "deviceVerified": false,
+    "loginTestDeviceVerified": false
+  },
+  "authenticationTestProtocol": 1
 }
